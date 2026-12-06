@@ -122,6 +122,11 @@ label.f{display:flex;flex-direction:column;gap:.25rem;font-size:.72rem;color:var
 .flash .big{font-family:"Barlow Condensed";font-style:italic;font-weight:700;font-size:clamp(1.7rem,5.4vw,3.4rem);color:#fff;text-shadow:0 3px 0 rgba(0,0,0,.55),0 0 34px rgba(255,180,0,.55);letter-spacing:.03em}
 .flash .sub2{font-weight:900;font-size:clamp(.85rem,2.4vw,1.15rem);color:var(--gold);text-shadow:0 2px 4px rgba(0,0,0,.8)}
 .cam-tag{position:absolute;left:.55rem;bottom:.55rem;z-index:3;background:rgba(5,8,12,.78);border:1px solid var(--line2);border-radius:5px;padding:.25rem .6rem;font-family:"Barlow Condensed";font-weight:700;letter-spacing:.08em;font-size:.9rem}
+.minimap{position:absolute;right:.55rem;bottom:.55rem;z-index:3;background:rgba(6,9,14,.85);border:1px solid var(--line2);border-radius:8px;padding:.32rem .38rem .22rem;box-shadow:0 6px 18px rgba(0,0,0,.5)}
+.minimap .mm-lab{font-family:"Barlow Condensed";font-weight:700;font-size:.6rem;letter-spacing:.28em;color:var(--gold);padding:0 .1rem .18rem;display:flex;justify-content:space-between;gap:.6rem}
+.minimap .mm-lab span:last-child{color:var(--dim);letter-spacing:.08em}
+#minimap{display:block;width:178px;height:auto}
+@media (max-width:640px){#minimap{width:126px}.minimap{right:.35rem;bottom:.35rem}}
 .controls{display:flex;gap:.55rem;flex-wrap:wrap;align-items:center;margin-top:.85rem}
 .controls .sep{width:1px;height:26px;background:var(--line2);margin:0 .25rem}
 .ctl-lab{font-size:.66rem;letter-spacing:.22em;color:var(--dim);font-weight:700}
@@ -233,7 +238,7 @@ table.res th{font-family:"Barlow Condensed";color:var(--dim);letter-spacing:.1em
       <canvas class="flag" id="flagCv" width="68" height="52" aria-hidden="true"></canvas>
       <h1>GRAND PRIX <b>DIRECTOR</b><small>AI RACE SIMULATION — 3D</small></h1>
     </div>
-    <span class="ver">バージョン 3</span>
+    <span class="ver">バージョン 4</span>
     <span class="series-badge"><span id="seriesBadge">F1</span></span>
     <div class="top-right">
       <span class="netstat" id="netStat">オフライン（ソロ観戦）</span>
@@ -266,6 +271,7 @@ table.res th{font-family:"Barlow Condensed";color:var(--dim);letter-spacing:.1em
         <div class="lights hide" id="lights"><i></i><i></i><i></i><i></i><i></i></div>
         <div class="flash" id="flash"><div class="big" id="flashBig"></div><div class="sub2" id="flashSub"></div></div>
         <div class="cam-tag" id="camTag">📺 BROADCAST CAM</div>
+        <div class="minimap"><div class="mm-lab"><span>COURSE MAP</span><span>金丸=コーナー番号 / 金線=ピット</span></div><canvas id="minimap" width="360" height="264"></canvas></div>
       </div>
       <div class="controls" id="raceCtl">
         <button class="btn primary" id="btnStart">▶ レーススタート</button>
@@ -282,6 +288,11 @@ table.res th{font-family:"Barlow Condensed";color:var(--dim);letter-spacing:.1em
         <button class="btn sm camb" data-cam="follow">追尾</button>
         <button class="btn sm camb" data-cam="onboard">オンボード</button>
         <button class="btn sm camb" data-cam="free">🕹️ フリー</button>
+        <span class="sep"></span>
+        <span class="ctl-lab">ZOOM</span>
+        <button class="btn sm" id="btnZoomOut" title="ズームアウト">➖</button>
+        <span class="num" id="zoomVal" style="min-width:46px;text-align:center;font-weight:700">100%</span>
+        <button class="btn sm" id="btnZoomIn" title="ズームイン">➕</button>
         <span class="sep"></span>
         <span class="ctl-lab">WEATHER</span>
         <button class="btn sm wxb on" data-wx="sun">☀️ 晴れ</button>
@@ -300,7 +311,7 @@ table.res th{font-family:"Barlow Condensed";color:var(--dim);letter-spacing:.1em
           <option value="city">🌃 都市</option>
           <option value="forest">🌲 丘陵と森</option>
         </select>
-        <span class="small mut" id="freeHint" style="display:none">フリーカメラ操作: ドラッグ=回転 / ホイール・ピンチ=ズーム / 右ドラッグ・2本指ドラッグ=移動 / 車をタップ=中心に設定</span>
+        <span class="small mut" id="freeHint" style="display:none">フリーカメラ操作: ドラッグ=回転 / ホイール・ピンチ=ズーム / 右ドラッグ・2本指ドラッグ=移動 / 車をタップ=中心に設定（ズームは ➕/➖ ボタンでも操作できます）</span>
       </div>
       <div class="ticker">
         <div class="ticker-h"><span class="live-dot"></span> <span id="tickerState">STANDBY — 実況</span></div>
@@ -438,9 +449,9 @@ table.res th{font-family:"Barlow Condensed";color:var(--dim);letter-spacing:.1em
 <script>
 "use strict";
 /* ============================================================
-   GRAND PRIX DIRECTOR v3 — 3D AI race simulation
+   GRAND PRIX DIRECTOR v4 — 3D AI race simulation
    ============================================================ */
-const VERSION = "3";
+const VERSION = "4";
 const $ = s => document.querySelector(s);
 const $$ = s => Array.from(document.querySelectorAll(s));
 const clamp=(v,a,b)=>v<a?a:(v>b?b:v);
@@ -536,7 +547,24 @@ function buildPathFromCourse(course){
     const a2=RL[(i-3+n)%n], b2=RL[(i+3)%n];
     RL[i].k=Math.atan2(a2.tx*b2.ty-a2.ty*b2.tx, a2.tx*b2.tx+a2.ty*b2.ty)/60;
   }
-  return {P,RL,L,n};
+  /* corners: curvature peaks, numbered in running order (for map / boards) */
+  const corners=[];
+  for(let i=0;i<n;i++){
+    const k=Math.abs(P[i].k);
+    if(k<0.0075) continue;
+    let isMax=true;
+    for(let j=-10;j<=10;j++){ if(Math.abs(P[(i+j+n)%n].k)>k+1e-9){ isMax=false; break; } }
+    if(!isMax) continue;
+    if(corners.length){
+      const prev=corners[corners.length-1].i;
+      let dd=i-prev; if(dd<0) dd+=n;
+      if(dd<16) continue;
+    }
+    corners.push({i, s:P[i].s, x:P[i].x, y:P[i].y, k:P[i].k});
+    if(corners.length>=14) break;
+  }
+  corners.forEach((c,idx)=>c.num=idx+1);
+  return {P,RL,L,n,corners};
 }
 function sampleAt(path,s){
   const n=path.n; let d=((s%path.L)+path.L)%path.L;
@@ -643,16 +671,29 @@ const app={
   weather:"sun", wet:0, /* 0 dry .. 1 soaked */
   env: store.get("env",{tod:"day",bg:"mountain"}), /* 時間帯 day|sunset|night / 背景 mountain|city|forest */
   camMode:"all", camTarget:0,
-  speedMul:1,
+  speedMul:1, zoom:1,
 };
 function rebuildPath(){
   app.path=buildPathFromCourse(app.course);
   if(!app.path){ app.pitInfo=null; return false; }
   const P=app.path.P, n=app.path.n;
-  const pitIdx=P.map((p,i)=>p.pit?i:-1).filter(i=>i>=0);
-  if(pitIdx.length){
-    const entryS=P[pitIdx[0]].s, exitS=P[pitIdx[pitIdx.length-1]].s;
-    const mid=P[pitIdx[Math.floor(pitIdx.length/2)]];
+  /* pit samples form one contiguous block (possibly wrapping the start
+     line); a lone wrap-duplicate sample can form a 1-sample block, so
+     take the longest block as the real pit lane. */
+  const blocks=[]; let cur=null;
+  for(let idx=0;idx<n;idx++){
+    if(P[idx].pit){ if(cur) cur.push(idx); else cur=[idx]; }
+    else if(cur){ blocks.push(cur); cur=null; }
+  }
+  if(cur) blocks.push(cur);
+  if(blocks.length>1&&P[0].pit&&P[n-1].pit){ const tail=blocks.pop(), head=blocks.shift(); blocks.push(tail.concat(head)); }
+  if(blocks.length){
+    blocks.sort((a,b)=>b.length-a.length);
+    const block=blocks[0];
+    const first=block[0], last=block[block.length-1];
+    const entryS=P[first].s;
+    let exitS=P[last].s; if(exitS<entryS) exitS+=app.path.L;
+    const mid=P[block[Math.floor(block.length/2)]];
     let bestSide=1,bestScore=-1;
     for(const side of [1,-1]){
       const px=mid.x+mid.nx*side*(ROADH+20), py=mid.y+mid.ny*side*(ROADH+20);
@@ -660,7 +701,7 @@ function rebuildPath(){
       for(let i=0;i<n;i+=3){ const d=Math.hypot(P[i].x-px,P[i].y-py); if(d<mind)mind=d; }
       if(mind>bestScore){bestScore=mind;bestSide=side;}
     }
-    app.pitInfo={entryS,exitS,side:bestSide,lat:bestSide*(ROADH+20),len:pitIdx.length};
+    app.pitInfo={entryS,exitS,side:bestSide,lat:bestSide*(ROADH+20),len:block.length};
   } else app.pitInfo=null;
   return true;
 }
@@ -705,7 +746,7 @@ function resetRace(){
       lapStart:0, lastLap:null, bestLap:null, lapTimes:[],
       tire:100, pits:0, state:"grid",
       spinT:0, pitT:0, pitPhase:0, pitDone:false,
-      form:rnd(0.965,1.035), noise:rnd(0.9,1.1),
+      form:rnd(0.965,1.035), noise:rnd(0.9,1.1), wallT:-9, spinCd:-9,
       planLap: planPitLap(e,i), secondStop:false,
       gap:0, pos:i+1, finishTime:null, pitBoxS:0, ot:0, passMsg:false,
     };
@@ -808,7 +849,7 @@ function stepRace(dt){
     let vCorner=Math.sqrt(carLatAcc(c)/Math.max(0.0045,rl.k*1.45));
     let vTarget=Math.min(carTopSpeed(c)*c.noise, vCorner);
     let ahead=null,aheadGap=1e9;
-    for(const o of race.cars){ if(o===c||o.state==="out") continue; let d=o.total-c.total; if(d>0&&d<aheadGap){aheadGap=d;ahead=o;} }
+    for(const o of race.cars){ if(o===c||o.state==="out") continue; let d=((o.total-c.total)%L+L)%L; if(d>0.001&&d<aheadGap){aheadGap=d;ahead=o;} }
     const inPitZone = c.state==="pit" && app.pitInfo && (sampleAt(path,c.s).pit || c.pitPhase>0 || ((app.pitInfo.entryS-c.s+L)%L)<70);
     if(inPitZone) vTarget=Math.min(vTarget, 26);
     let drafting=false;
@@ -905,12 +946,22 @@ function stepRace(dt){
     const latRate=(16+e.cor*0.28)*(c.state==="pit"?0.7:1);
     const dLat=clamp(wantLat-c.lat,-latRate*dt,latRate*dt);
     c.lat+=dLat;
+    /* バリア接触: 路面の端を超えたら押し戻し、速度があれば減速（＋たまにスピン） */
+    const latRg=latRange(c);
+    if(c.lat<latRg[0]||c.lat>latRg[1]){
+      c.lat=clamp(c.lat,latRg[0],latRg[1]);
+      if(c.v>26&&race.t-c.wallT>1.4){
+        c.wallT=race.t; c.v*=0.84;
+        feed(`🧱 #${e.num} ${e.driver}、バリアに接触！大きく減速`);
+        if(Math.random()<0.10){ c.state="spin"; c.spinT=rnd(1.6,2.8); feed(`🌀 #${e.num} ${e.driver}、接触の弾みでスピン！`); }
+      } else if(c.v>10) c.v*=0.985;
+    }
     const risk=caution?0:dt*(0.00012 + e.agg*0.0000022 + app.wet*0.00045*(1.2-e.cor/130) + (c.tire<22?0.00035:0));
     if(Math.random()<risk&&c.v>30){
       if(Math.random()<0.22){ c.state="out"; c.v=0; feed(`💥 #${e.num} ${e.driver}、クラッシュ！リタイアです…`,["RETIREMENT",`#${e.num} ${e.driver}`]); maybeCaution(); checkEndSoon(); }
       else { c.state="spin"; c.spinT=rnd(2.2,4.2); feed(`🌀 #${e.num} ${e.driver}、スピン！大きくタイムロス`,["SPIN",`#${e.num} ${e.driver}`]); maybeCaution(); }
     }
-    if(!caution&&ahead&&aheadGap<9&&Math.abs(ahead.lat-c.lat)<15.5&&c.v>ahead.v+6&&Math.random()<dt*0.05){
+    if(!caution&&ahead&&aheadGap<9&&Math.abs(ahead.lat-c.lat)<15.5&&c.v>ahead.v+6&&Math.random()<dt*0.02){
       const victim=Math.random()<0.5?c:ahead;
       if(victim.state!=="out"){ victim.state="spin"; victim.spinT=rnd(2,3.6); feed(`💢 接触！ #${victim.e.num} ${victim.e.driver} がスピン`); maybeCaution(); }
     }
@@ -934,6 +985,7 @@ function stepRace(dt){
     c.lastTotal=c.total;
     c.noise=clamp(c.noise+rnd(-0.004,0.004),0.94,1.06);
   }
+  resolveCollisions();
   for(const c of race.cars){
     if(c===leader) c.gap=0; else c.gap=Math.max(0,(leader.total-c.total)/Math.max(18,leader.v));
   }
@@ -950,6 +1002,79 @@ function advance(c,dt){
   c.x=p.x+p.nx*c.lat; c.y=p.y+p.ny*c.lat;
   c.ang=Math.atan2(p.ty,p.tx);
   c.kS=p.k||0;
+}
+/* ============================================================
+   COLLISIONS — car-to-car contact & barrier limits
+   Cars are treated as ellipses (half-length 21, half-width 13.5)
+   in the average heading frame; contact pushes both cars apart,
+   transfers speed, and can trigger a spin on a hard hit.
+   ============================================================ */
+function latRange(c){
+  let lo=-(ROADH-10), hi=(ROADH-10);
+  if(app.pitInfo&&app.path){
+    const L=app.path.L;
+    const dEntry=((app.pitInfo.entryS-c.s)%L+L)%L;
+    const dPast=((c.s-app.pitInfo.exitS)%L+L)%L;
+    if(sampleAt(app.path,c.s).pit || (c.state==="pit"&&(dEntry<300||c.pitPhase>0)) || dPast<150){
+      const ext=Math.abs(app.pitInfo.lat)+13;
+      if(app.pitInfo.lat>0) hi=Math.max(hi,ext); else lo=Math.min(lo,-ext);
+    }
+  }
+  return [lo,hi];
+}
+function pushCarFrame(c,wx,wy){
+  const tx=Math.cos(c.ang), ty=Math.sin(c.ang);
+  const ds=wx*tx+wy*ty, dl=wx*(-ty)+wy*tx;
+  c.s+=ds; c.total+=ds;
+  const rg=latRange(c);
+  c.lat=clamp(c.lat+dl,rg[0],rg[1]);
+}
+let lastContactFeed=-10;
+function resolveCollisions(){
+  const cars=race.cars;
+  for(let i=0;i<cars.length;i++){
+    const a=cars[i];
+    if(a.state==="out"||a.state==="fin"||a.state==="grid") continue;
+    for(let j=i+1;j<cars.length;j++){
+      const b=cars[j];
+      if(b.state==="out"||b.state==="fin"||b.state==="grid") continue;
+      const dTot=Math.abs(a.total-b.total)%app.path.L;
+      if(dTot>64&&app.path.L-dTot>64) continue; /* wrap-aware: lapping traffic (laps apart) is still physically adjacent */
+      const dx=b.x-a.x, dy=b.y-a.y;
+      if(dx*dx+dy*dy>46*46) continue;
+      /* average heading frame */
+      let tx=Math.cos(a.ang)+Math.cos(b.ang), ty=Math.sin(a.ang)+Math.sin(b.ang);
+      const mm=Math.hypot(tx,ty);
+      if(mm<0.01){ tx=Math.cos(a.ang); ty=Math.sin(a.ang); } else { tx/=mm; ty/=mm; }
+      const nx=-ty, ny=tx;
+      const dl=dx*tx+dy*ty, dn=dx*nx+dy*ny;
+      const HL=21, HW=13.5;
+      const q=(dl/HL)*(dl/HL)+(dn/HW)*(dn/HW);
+      if(q>=1||q<1e-6) continue;
+      let gx=dl/(HL*HL), gy=dn/(HW*HW);
+      const gl=Math.hypot(gx,gy)||1; gx/=gl; gy/=gl;
+      const depth=(1-Math.sqrt(q))*16+1.5;
+      const px=gx*tx+gy*nx, py=gx*ty+gy*ny;
+      pushCarFrame(a,-px*depth/2,-py*depth/2);
+      pushCarFrame(b, px*depth/2, py*depth/2);
+      const au=a.v*(Math.cos(a.ang)*px+Math.sin(a.ang)*py);
+      const bu=b.v*(Math.cos(b.ang)*px+Math.sin(b.ang)*py);
+      const closing=au-bu;
+      if(closing>0){
+        a.v=Math.max(0,a.v-closing*0.42);
+        b.v=Math.min(carTopSpeed(b),b.v+closing*0.30);
+        if(closing>15&&race.t-a.spinCd>2.5&&race.t-b.spinCd>2.5&&Math.random()<0.30){
+          const vic=Math.random()<0.5?a:b;
+          if(vic.state==="run"){ vic.state="spin"; vic.spinT=rnd(2,3.4); vic.spinCd=race.t;
+            feed(`💢 接触！ #${vic.e.num} ${vic.e.driver} がスピン`,["CONTACT",`#${vic.e.num} ${vic.e.driver}`]); maybeCaution(); }
+        } else if(closing>7&&race.t-lastContactFeed>4){
+          lastContactFeed=race.t;
+          feed(`💢 #${a.e.num} ${a.e.driver} と #${b.e.num} ${b.e.driver} が接触！押し合っています`);
+        }
+      }
+      advance(a,0); advance(b,0);
+    }
+  }
 }
 function maybeCaution(){
   if(app.series!=="nascar"||race.cautionT>0||race.phase!=="run") return;
@@ -1612,6 +1737,39 @@ function buildTrack3D(){
   trackGroup.add(startMesh);
   /* start gantry */
   buildGantry(s0);
+  /* direction chevrons painted on the asphalt (which way the course runs) */
+  {
+    const arrowMat=new THREE.MeshBasicMaterial({map:arrowTexture(), transparent:true, opacity:0.55, depthWrite:false});
+    const arrowGeo=new THREE.PlaneGeometry(17,17);
+    const nArr=12;
+    for(let ai=0;ai<nArr;ai++){
+      const ap=sampleAt(path, path.L*(ai+0.5)/nArr);
+      const ag=new THREE.Group();
+      const am=new THREE.Mesh(arrowGeo, arrowMat);
+      am.rotation.x=-Math.PI/2;
+      ag.add(am);
+      ag.position.set(ap.x,0.32,ap.y);
+      ag.rotation.y=-Math.atan2(ap.ty,ap.tx);
+      trackGroup.add(ag);
+    }
+  }
+  /* corner number boards on the outside of each corner */
+  if(path.corners&&path.corners.length){
+    const poleM=new THREE.MeshStandardMaterial({color:0x2b3442, roughness:0.5, metalness:0.5});
+    for(const cn of path.corners){
+      const cp2=sampleAt(path,cn.s);
+      const outS=cn.k>0?-1:1;
+      const bg2=new THREE.Group();
+      const pole=new THREE.Mesh(new THREE.CylinderGeometry(0.5,0.5,7,6), poleM);
+      pole.position.y=3.5; bg2.add(pole);
+      const board=new THREE.Mesh(new THREE.PlaneGeometry(9.5,9.5),
+        new THREE.MeshStandardMaterial({map:numberTexture(cn.num,"#141a22","#ffd34d"), side:THREE.DoubleSide, roughness:0.6}));
+      board.position.y=9.5; board.castShadow=true; bg2.add(board);
+      bg2.position.set(cp2.x+cp2.nx*outS*(ROADH+14), 0, cp2.y+cp2.ny*outS*(ROADH+14));
+      bg2.rotation.y=-Math.atan2(cp2.ty,cp2.tx)+(outS>0?0:Math.PI);
+      trackGroup.add(bg2);
+    }
+  }
   /* pit lane + boxes */
   if(app.pitInfo){
     const pi=app.pitInfo;
@@ -1815,6 +1973,16 @@ function carMaterials(e){
   return {body,accent,dark,carbon,glass,tyre,hub,steel};
 }
 const SPONSORS=["APEX","VELOCE","GRIP KING","SOLARIS","NITROX","TURBO+","KAZE","ORBIT","PULSE","DELTA OIL"];
+function arrowTexture(){
+  const tex=makeCanvas(128,128,(x,w,h)=>{
+    x.clearRect(0,0,w,h);
+    x.strokeStyle="rgba(255,255,255,.95)"; x.lineWidth=15; x.lineCap="round"; x.lineJoin="round";
+    x.beginPath(); x.moveTo(22,28); x.lineTo(84,64); x.lineTo(22,100); x.stroke();
+    x.globalAlpha=0.5;
+    x.beginPath(); x.moveTo(52,30); x.lineTo(108,64); x.lineTo(52,98); x.stroke();
+  });
+  return tex;
+}
 function sponsorTexture(txt,fg){
   return makeCanvas(512,96,(x,w,h)=>{
     x.clearRect(0,0,w,h);
@@ -2164,7 +2332,8 @@ function initFreeCam(){
   if(t&&t.x!==undefined){ freeCam.tx=t.x; freeCam.ty=4; freeCam.tz=t.y; }
   else { freeCam.tx=CX; freeCam.ty=0; freeCam.tz=CZ; }
   const dx=camera.position.x-freeCam.tx, dy=camera.position.y-freeCam.ty, dz=camera.position.z-freeCam.tz;
-  freeCam.radius=clamp(Math.hypot(dx,dy,dz),60,2600);
+  const rr=Math.hypot(dx,dy,dz);
+  freeCam.radius= rr<150? 430 : clamp(rr,150,2600);
   freeCam.phi=clamp(Math.acos(clamp(dy/Math.max(1,freeCam.radius),-1,1)),0.12,1.52);
   freeCam.theta=Math.atan2(dz,dx);
 }
@@ -2179,6 +2348,8 @@ function freeCamPan(dx,dy){
 }
 function updateCamera3D(dt){
   if(!camPosSm){ camPosSm=new THREE.Vector3(CX,980,CZ+640); camLookSm=new THREE.Vector3(CX,0,CZ); }
+  const fovT = app.camMode==="onboard" ? clamp(55/(app.zoom||1),28,85) : 55;
+  if(Math.abs(camera.fov-fovT)>0.05){ camera.fov=fovT; camera.updateProjectionMatrix(); }
   if(app.camMode==="free"){
     const sp=Math.sin(freeCam.phi), cp=Math.cos(freeCam.phi);
     const wantPos=new THREE.Vector3(freeCam.tx+freeCam.radius*sp*Math.cos(freeCam.theta), freeCam.ty+freeCam.radius*cp, freeCam.tz+freeCam.radius*sp*Math.sin(freeCam.theta));
@@ -2195,8 +2366,9 @@ function updateCamera3D(dt){
     ensurePos(target);
     const fx=Math.cos(target.ang), fz=Math.sin(target.ang);
     if(app.camMode==="follow"){
-      wantPos=new THREE.Vector3(target.x-fx*58, 27, target.y-fz*58);
-      wantLook=new THREE.Vector3(target.x+fx*34, 3, target.y+fz*34);
+      const z=app.zoom||1;
+      wantPos=new THREE.Vector3(target.x-fx*92/z, 42/Math.pow(z,0.6), target.y-fz*92/z);
+      wantLook=new THREE.Vector3(target.x+fx*58, 3, target.y+fz*58);
     }else{ /* onboard: real driver viewpoint (eye height per class) */
       const shake=(target.v>4&&race.phase==="run")? Math.sin(elapsed3d*47)*0.14 : 0;
       const eyeY= target.e.cls==="F1"? 6.9 : target.e.cls==="HYPERCAR"? 7.6 : target.e.cls==="CUP"? 10.6 : 9.2;
@@ -2208,7 +2380,8 @@ function updateCamera3D(dt){
     }
   }else{
     const sway=Math.sin(elapsed3d*0.05)*60;
-    wantPos=new THREE.Vector3(CX+sway, 990, CZ+660);
+    const z=app.zoom||1;
+    wantPos=new THREE.Vector3(CX+sway/z, 990/z, CZ+660/z);
     wantLook=new THREE.Vector3(CX,0,CZ);
   }
   const kp=1-Math.pow(0.0018,dt), kl=1-Math.pow(0.0009,dt);
@@ -2222,9 +2395,89 @@ function render3D(dt){
   updateCars3D(dt);
   updateCamera3D(dt);
   updateWeather3D(dt);
+  if((mmTick=(mmTick+1)%3)===0) drawMinimap();
+  updateZoomLabel();
   if(cloudGroup){ for(const sp of cloudGroup.children){ sp.position.x+=sp.userData.v*dt; if(sp.position.x>CX+2600) sp.position.x=CX-2600; } }
   renderer.render(scene,camera);
 }
+/* ---------------- course minimap (always-on overlay) ---------------- */
+let mmTick=0;
+function drawMinimap(){
+  const mm=$("#minimap"); if(!mm||!app.path) return;
+  const x=mm.getContext("2d"), W=mm.width, H=mm.height;
+  x.clearRect(0,0,W,H);
+  const pad=16, sc=Math.min((W-pad*2)/WORLD_W,(H-pad*2)/WORLD_H);
+  const ox=(W-WORLD_W*sc)/2, oy=(H-WORLD_H*sc)/2;
+  const X=v=>ox+v*sc, Y=v=>oy+v*sc;
+  const P=app.path.P, n=app.path.n;
+  /* pit lane (gold, offset line) */
+  if(app.pitInfo){
+    x.strokeStyle="rgba(255,180,0,.8)"; x.lineWidth=3; x.lineJoin="round";
+    x.beginPath(); let started=false;
+    for(let i=0;i<=n;i++){
+      const p=P[i%n];
+      if(!p.pit){ started=false; continue; }
+      const px=X(p.x+p.nx*app.pitInfo.lat), py=Y(p.y+p.ny*app.pitInfo.lat);
+      if(!started){ x.moveTo(px,py); started=true; } else x.lineTo(px,py);
+    }
+    x.stroke();
+  }
+  /* road + centre line */
+  x.lineJoin="round"; x.lineCap="round";
+  const trace=()=>{ x.beginPath(); for(let i=0;i<=n;i++){ const p=P[i%n]; const px=X(p.x), py=Y(p.y); if(i===0) x.moveTo(px,py); else x.lineTo(px,py); } };
+  x.strokeStyle="#4a5158"; x.lineWidth=Math.max(5,ROADW*sc); trace(); x.stroke();
+  x.strokeStyle="rgba(230,236,244,.85)"; x.lineWidth=1.3; trace(); x.stroke();
+  /* direction arrows along the lap */
+  x.fillStyle="rgba(255,212,77,.95)";
+  for(let a=0;a<8;a++){
+    const p=sampleAt(app.path, app.path.L*(a+0.5)/8);
+    x.save(); x.translate(X(p.x),Y(p.y)); x.rotate(Math.atan2(p.ty,p.tx));
+    x.beginPath(); x.moveTo(6.5,0); x.lineTo(-4.5,-4); x.lineTo(-4.5,4); x.closePath(); x.fill();
+    x.restore();
+  }
+  /* start / finish marker */
+  const s0=sampleAt(app.path,0);
+  x.fillStyle="#ffd34d"; x.fillRect(X(s0.x)-4.5,Y(s0.y)-4.5,9,9);
+  x.strokeStyle="#0b0e13"; x.lineWidth=1.4; x.strokeRect(X(s0.x)-4.5,Y(s0.y)-4.5,9,9);
+  /* corner numbers */
+  if(app.path.corners&&app.path.corners.length){
+    x.font="700 12px 'Barlow Condensed',sans-serif"; x.textAlign="center"; x.textBaseline="middle";
+    for(const cn of app.path.corners){
+      const cp=sampleAt(app.path,cn.s);
+      const outS=cn.k>0?-1:1;
+      const px=X(cp.x+cp.nx*outS*(ROADH+24)), py=Y(cp.y+cp.ny*outS*(ROADH+24));
+      x.beginPath(); x.arc(px,py,8,0,7); x.fillStyle="rgba(10,13,18,.88)"; x.fill();
+      x.strokeStyle="rgba(255,180,0,.85)"; x.lineWidth=1.2; x.stroke();
+      x.fillStyle="#ffd34d"; x.fillText(String(cn.num),px,py+0.5);
+    }
+    x.textBaseline="alphabetic";
+  }
+  /* car dots: leader gets a gold ring, camera target a cyan ring */
+  const sorted=[...race.cars].sort((a,b)=>b.total-a.total);
+  const leader=sorted[0];
+  for(const c of race.cars){
+    if(c.x===undefined) continue;
+    const px=X(c.x), py=Y(c.y), isTgt=race.cars[app.camTarget]===c;
+    x.beginPath(); x.arc(px,py, isTgt?5:3.6, 0, 7);
+    x.fillStyle=c.e.color; x.fill();
+    x.lineWidth= c===leader?2.2:1.2; x.strokeStyle= c===leader? "#ffd34d" : "rgba(6,8,12,.85)"; x.stroke();
+    if(isTgt){ x.beginPath(); x.arc(px,py,8.5,0,7); x.strokeStyle="#25c7e8"; x.lineWidth=1.6; x.stroke(); }
+  }
+}
+/* ---------------- zoom (buttons / wheel / pinch, all camera modes) ---------------- */
+const zoomState={label:""};
+function updateZoomLabel(){
+  const pct = (app.camMode==="free"&&threeOK) ? Math.round(1050/Math.max(50,freeCam.radius)*100) : Math.round((app.zoom||1)*100);
+  const txt=pct+"%";
+  if(txt!==zoomState.label){ zoomState.label=txt; const el=$("#zoomVal"); if(el) el.textContent=txt; }
+}
+function zoomStep(f){
+  if(app.camMode==="free"&&threeOK) freeCam.radius=clamp(freeCam.radius/f,50,2800);
+  else app.zoom=clamp((app.zoom||1)*f,0.4,2.6);
+  updateZoomLabel();
+}
+$("#btnZoomIn").addEventListener("click",()=>zoomStep(1.3));
+$("#btnZoomOut").addEventListener("click",()=>zoomStep(1/1.3));
 /* 3D view pointer control:
    - tap a car -> follow it (in free cam: move the orbit centre to it)
    - free cam: drag = orbit, wheel / pinch = zoom, right-drag / two-finger drag = pan */
@@ -2266,14 +2519,21 @@ window.addEventListener("pointermove",ev=>{
   const dx=ev.clientX-rec.x, dy=ev.clientY-rec.y;
   rec.x=ev.clientX; rec.y=ev.clientY;
   if(stageDownInfo) stageDownInfo.moved+=Math.abs(dx)+Math.abs(dy);
-  if(app.camMode!=="free"||!threeOK) return;
+  if(!threeOK) return;
   if(stagePtrs.size===2){
     const p=[...stagePtrs.values()];
     const d=Math.hypot(p[0].x-p[1].x,p[0].y-p[1].y);
-    if(stagePinchD>0&&d>0) freeCam.radius=clamp(freeCam.radius*stagePinchD/d,45,2800);
+    if(app.camMode==="free"){
+      if(stagePinchD>0&&d>0) freeCam.radius=clamp(freeCam.radius*stagePinchD/d,50,2800);
+      freeCamPan(dx/2,dy/2);
+    } else if(stagePinchD>0&&d>0){
+      app.zoom=clamp((app.zoom||1)*d/stagePinchD,0.4,2.6);
+    }
     stagePinchD=d;
-    freeCamPan(dx/2,dy/2);
-  } else if(rec.btn===2||rec.shift){
+    return;
+  }
+  if(app.camMode!=="free") return;
+  if(rec.btn===2||rec.shift){
     freeCamPan(dx,dy);
   } else {
     freeCam.theta-=dx*0.0052;
@@ -2290,9 +2550,10 @@ window.addEventListener("pointerup",ev=>{
 });
 window.addEventListener("pointercancel",ev=>{ stagePtrs.delete(ev.pointerId); if(stagePtrs.size===0) stageDownInfo=null; });
 $("#stage3d").addEventListener("wheel",ev=>{
-  if(app.camMode!=="free"||!threeOK) return;
+  if(!threeOK) return;
   ev.preventDefault();
-  freeCam.radius=clamp(freeCam.radius*Math.exp(ev.deltaY*0.0011),45,2800);
+  if(app.camMode==="free") freeCam.radius=clamp(freeCam.radius*Math.exp(ev.deltaY*0.0011),50,2800);
+  else app.zoom=clamp((app.zoom||1)*Math.exp(-ev.deltaY*0.0011),0.4,2.6);
 },{passive:false});
 $("#stage3d").addEventListener("contextmenu",ev=>{ if(app.camMode==="free") ev.preventDefault(); });
 </script>
